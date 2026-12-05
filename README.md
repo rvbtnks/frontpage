@@ -17,6 +17,8 @@ A lightweight landing page dashboard integrating with **Linkwarden** or **Karake
 ## Quick Start
 
 1. **Create `.env` file**:
+
+   Using Linkwarden:
    ```bash
    BOOKMARK_SERVICE=linkwarden
    LINKWARDEN_HOST=http://your-linkwarden-host:3000
@@ -24,6 +26,20 @@ A lightweight landing page dashboard integrating with **Linkwarden** or **Karake
    LINKWARDEN_COLLECTION_ID=  # Optional
    LINKWARDEN_LIMIT=10
    ```
+
+   Using Karakeep:
+   ```bash
+   BOOKMARK_SERVICE=karakeep
+   KARAKEEP_HOST=http://your-karakeep-host:3000
+   KARAKEEP_TOKEN=your_api_token_here
+   KARAKEEP_TAG=things-to-check-out  # Optional
+   KARAKEEP_LIMIT=10
+   ```
+
+   > Note: `BOOKMARK_SERVICE` defaults to `linkwarden`. If it is not set but a
+   > `KARAKEEP_TOKEN` is present (and no `LINKWARDEN_TOKEN`), the app will
+   > automatically switch to Karakeep. Check the startup log line
+   > `Using bookmark service: ...` to confirm which one is active.
 
 2. **Start the container**:
    ```bash

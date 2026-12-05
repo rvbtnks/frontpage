@@ -45,11 +45,22 @@ KARAKEEP_TOKEN = os.getenv("KARAKEEP_TOKEN", "")
 KARAKEEP_TAG = os.getenv("KARAKEEP_TAG", None)
 KARAKEEP_LIMIT = int(os.getenv("KARAKEEP_LIMIT", "10"))
 
-# Validate configuration based on selected service
+# Validate configuration based on selected service.
+# Convenience: if the user configured Karakeep (token/host) but forgot to set
+# BOOKMARK_SERVICE, auto-select Karakeep instead of silently using Linkwarden.
+if BOOKMARK_SERVICE == "linkwarden" and not LINKWARDEN_TOKEN and KARAKEEP_TOKEN:
+    logger.info("BOOKMARK_SERVICE not set but KARAKEEP_TOKEN is present; auto-selecting 'karakeep'.")
+    BOOKMARK_SERVICE = "karakeep"
+
 if BOOKMARK_SERVICE == "linkwarden" and not LINKWARDEN_TOKEN:
-    logger.warning("LINKWARDEN_TOKEN not set. Linkwarden integration will fail.")
+    logger.warning("BOOKMARK_SERVICE=linkwarden but LINKWARDEN_TOKEN not set. "
+                   "Linkwarden integration will fail. "
+                   "Set BOOKMARK_SERVICE=karakeep (and KARAKEEP_TOKEN/HOST) to use Karakeep instead.")
 elif BOOKMARK_SERVICE == "karakeep" and not KARAKEEP_TOKEN:
-    logger.warning("KARAKEEP_TOKEN not set. Karakeep integration will fail.")
+    logger.warning("BOOKMARK_SERVICE=karakeep but KARAKEEP_TOKEN not set. "
+                   "Karakeep integration will fail.")
+
+logger.info(f"Using bookmark service: {BOOKMARK_SERVICE}")
 
 LINKWARDEN_HEADERS = {
     "Authorization": f"Bearer {LINKWARDEN_TOKEN}",
@@ -157,9 +168,12 @@ async def get_collections():
     if BOOKMARK_SERVICE == "linkwarden":
         data = linkwarden_request("/api/v1/collections")
         collections = [{"id": c["id"], "name": c["name"]} for c in data.get("response", data)]
-    else:  # karakeep
-        data = karakeep_request("/api/v1/collections")
-        collections = [{"id": c["id"], "name": c["name"]} for c in data.get("response", data)]
+    else:  # karakeep — no collections concept; expose tags instead
+        data = karakeep_request("/api/v1/tags")
+        raw = data.get("response", data)
+        if isinstance(raw, dict) and "tags" in raw:
+            raw = raw["tags"]
+        collections = [{"id": t.get("id"), "name": t.get("name")} for t in raw]
     
     logger.info(f"Returning {len(collections)} collections")
     return collections
