@@ -162,6 +162,45 @@ async def index():
     return FileResponse("/app/index.html")
 
 
+def karakeep_get_all_bookmarks(limit: int, tag: str = None) -> list[dict]:
+    """Fetch bookmarks from Karakeep, following cursors until `limit` are collected.
+
+    Endpoints per the official OpenAPI spec (packages/open-api/karakeep-openapi-spec.json):
+      GET /api/v1/bookmarks?limit=&cursor=          -> {"bookmarks": [...], "nextCursor": ...}
+      GET /api/v1/tags/{tagId}/bookmarks?...        -> same shape (tag filtering by ID)
+    Note: /api/v1/bookmarks does NOT accept a tag query parameter.
+    """
+    if tag:
+        # Resolve tag name -> id via /api/v1/tags
+        tags_data = karakeep_request("/api/v1/tags", {"limit": 100})
+        matches = [t for t in tags_data.get("tags", [])
+                   if t.get("name", "").lower() == tag.lower()]
+        if not matches:
+            logger.warning(f"Karakeep tag '{tag}' not found; fetching all bookmarks instead")
+        else:
+            base = f"/api/v1/tags/{matches[0]['id']}/bookmarks"
+            return _karakeep_paginate(base, limit)
+
+    return _karakeep_paginate("/api/v1/bookmarks", limit)
+
+
+def _karakeep_paginate(endpoint: str, limit: int) -> list[dict]:
+    """Follow Karakeep cursor pagination until we have `limit` bookmarks."""
+    collected: list[dict] = []
+    cursor = None
+    while len(collected) < limit:
+        page_size = min(100, limit - len(collected))
+        params = {"limit": page_size}
+        if cursor:
+            params["cursor"] = cursor
+        data = karakeep_request(endpoint, params)
+        collected.extend(data.get("bookmarks", []))
+        cursor = data.get("nextCursor")
+        if not cursor:
+            break
+    return collected
+
+
 @app.get("/api/collections")
 async def get_collections():
     """Get all collections from the configured bookmark service."""
@@ -170,10 +209,8 @@ async def get_collections():
         collections = [{"id": c["id"], "name": c["name"]} for c in data.get("response", data)]
     else:  # karakeep — no collections concept; expose tags instead
         data = karakeep_request("/api/v1/tags")
-        raw = data.get("response", data)
-        if isinstance(raw, dict) and "tags" in raw:
-            raw = raw["tags"]
-        collections = [{"id": t.get("id"), "name": t.get("name")} for t in raw]
+        collections = [{"id": t.get("id"), "name": t.get("name")}
+                       for t in data.get("tags", [])]
     
     logger.info(f"Returning {len(collections)} collections")
     return collections
@@ -221,33 +258,30 @@ async def get_links(collection_id: int = None, tag: str = None):
         # Use env var tag if not provided in request
         if tag is None and KARAKEEP_TAG:
             tag = KARAKEEP_TAG
-        
-        params = {"limit": max(50, KARAKEEP_LIMIT * 5)}  # Fetch more than we need to randomize
-        if tag:
-            params["tag"] = tag
-        
-        data = karakeep_request("/api/v1/links", params)
-        links = data.get("response", data)
-        
-        # Handle if links is wrapped in another structure
-        if isinstance(links, dict) and "links" in links:
-            links = links["links"]
-        
-        logger.info(f"Got {len(links)} links from Karakeep")
-        
+
+        # Fetch more than we need so we can randomize across pages
+        bookmarks = karakeep_get_all_bookmarks(max(50, KARAKEEP_LIMIT * 5), tag=tag)
+
+        logger.info(f"Got {len(bookmarks)} bookmarks from Karakeep")
+
         # Randomize and take configured limit
-        random.shuffle(links)
-        selected = links[:KARAKEEP_LIMIT]
-        
-        # Return simplified link data
+        random.shuffle(bookmarks)
+        selected = bookmarks[:KARAKEEP_LIMIT]
+
+        # Return simplified link data shaped like Linkwarden's output
+        # Bookmark schema: {id, title, url?, tags: [{id,name}], description?...}
         result = []
-        for link in selected:
+        for b in selected:
+            url = b.get("url") or ""
+            if not url:
+                # Non-URL bookmarks (notes/images): link to the web UI instead
+                url = f"{KARAKEEP_HOST}/bookmarks?id={b.get('id')}"
             result.append({
-                "id": link.get("id"),
-                "name": link.get("name") or link.get("title") or link.get("url", "Untitled"),
-                "url": link.get("url"),
-                "description": link.get("description", ""),
-                "tags": link.get("tags", [])
+                "id": b.get("id"),
+                "name": b.get("title") or url or "Untitled",
+                "url": url,
+                "description": b.get("description") or b.get("summary") or "",
+                "tags": [t.get("name") for t in b.get("tags", []) if t.get("name")],
             })
     
     return result
