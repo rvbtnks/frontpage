@@ -1,1 +1,2 @@
-Nothing needs to be added to .gitignore since the changes only include source files (.html, .py) without any build artifacts, dependencies, or temporary files that should be ignored.
+__pycache__/
+*.pyc

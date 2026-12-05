@@ -7,9 +7,17 @@ services:
     volumes:
       - ./data:/app/data
     environment:
+      # Which bookmark service to use: "linkwarden" or "karakeep"
+      - BOOKMARK_SERVICE=${BOOKMARK_SERVICE:-linkwarden}
+      # Linkwarden settings
       - LINKWARDEN_HOST=${LINKWARDEN_HOST:-http://localhost:3000}
       - LINKWARDEN_TOKEN=${LINKWARDEN_TOKEN:-}
       - LINKWARDEN_COLLECTION_ID=${LINKWARDEN_COLLECTION_ID:-}
       - LINKWARDEN_LIMIT=${LINKWARDEN_LIMIT:-10}
+      # Karakeep settings
+      - KARAKEEP_HOST=${KARAKEEP_HOST:-http://localhost:3000}
+      - KARAKEEP_TOKEN=${KARAKEEP_TOKEN:-}
+      - KARAKEEP_TAG=${KARAKEEP_TAG:-}
+      - KARAKEEP_LIMIT=${KARAKEEP_LIMIT:-10}
       - RSS=${RSS:-https://hnrss.org/frontpage?count=20}
     restart: unless-stopped
